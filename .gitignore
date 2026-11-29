@@ -1,0 +1,7 @@
+# Claves y configuración local (NUNCA se suben a GitHub)
+backend/src/main/resources/application-local.properties
+.env
+
+# Archivos del sistema operativo
+Thumbs.db
+.DS_Store
