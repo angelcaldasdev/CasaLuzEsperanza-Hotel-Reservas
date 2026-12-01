@@ -31,4 +31,11 @@ public interface ReservaRepository extends JpaRepository<Reserva, Long> {
             @Param("fechaEntrada") LocalDate fechaEntrada,
             @Param("fechaSalida") LocalDate fechaSalida
     );
+    
+    // En ReservaRepository
+    List<Reserva> findByHabitacionAndEstado(Habitacion habitacion, EstadoReserva estado);
+
+    Optional<Reserva> findFirstByHuespedDniAndEstado(String dni, EstadoReserva estado);
+
+    long countByHabitacionAndEstado(Habitacion habitacion, EstadoReserva estado);
 }
