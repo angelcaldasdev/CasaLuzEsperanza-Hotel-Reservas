@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HotelService } from './services/hotel.service';
@@ -33,9 +33,42 @@ export class App implements OnInit {
   telefono = '';
   correo = '';
 
+  totalHabitaciones = computed(() => this.habitaciones().length);
+  habitacionesDisponiblesCount = computed(
+    () => this.habitaciones().filter((h) => h.estado === 'Disponible').length
+  );
+  reservasActivasCount = computed(
+    () =>
+      this.reservas().filter((r) => r.estado === 'Activa' || r.estado === 'Confirmada').length
+  );
+
+  nochesEstimadas = computed(() => {
+    if (!this.fechaEntrada || !this.fechaSalida) return 0;
+    const inicio = new Date(`${this.fechaEntrada}T00:00:00`);
+    const fin = new Date(`${this.fechaSalida}T00:00:00`);
+    const diffDias = Math.round((fin.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
+    return diffDias > 0 ? diffDias : 0;
+  });
+
+  montoEstimado = computed(() => {
+    const hab = this.habitacionSeleccionada();
+    const noches = this.nochesEstimadas();
+    if (!hab || noches <= 0) return 0;
+    return hab.precioPorNoche * noches;
+  });
+
   ngOnInit(): void {
     this.cargarTodasLasHabitaciones();
     this.cargarReservas();
+  }
+
+  capacidadPorTipo(tipo: string): string {
+    const normalizado = tipo.toLowerCase();
+    if (normalizado.includes('simple')) return 'Hasta 1 huésped';
+    if (normalizado.includes('doble')) return 'Hasta 2 huéspedes';
+    if (normalizado.includes('familiar')) return 'Hasta 4 huéspedes';
+    if (normalizado.includes('suite')) return 'Hasta 4 huéspedes';
+    return 'Estándar';
   }
 
   cargarTodasLasHabitaciones(): void {
