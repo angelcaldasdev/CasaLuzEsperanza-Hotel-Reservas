@@ -4,7 +4,7 @@ Aplicación web Full Stack para la gestión de habitaciones, huéspedes y reserv
 
 ## Enlaces en Producción
 
-- **Frontend (GitHub Pages):** https://angelcaldasdev.github.io/LuzHotel/
+- **Frontend (GitHub Pages):** https://angelcaldasdev.github.io/LuzHotel/](https://angelcaldasdev.github.io/CasaLuzEsperanza-Hotel-Reservas/
 - **Backend API (Render):** https://luzhotel.onrender.com/api
 - **Base de datos en la nube:** TiDB Cloud (`luzhotel_db` vía JDBC + SSL)
 
