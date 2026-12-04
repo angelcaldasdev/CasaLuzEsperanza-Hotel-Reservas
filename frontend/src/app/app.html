@@ -28,8 +28,56 @@
     </div>
   </section>
 
+  @if (exitoMensaje()) {
+    <div class="alerta-exito">{{ exitoMensaje() }}</div>
+  }
+
   @if (errorMensaje()) {
     <div class="alerta-error">{{ errorMensaje() }}</div>
+  }
+
+  @if (habitacionSeleccionada(); as hab) {
+    <section class="panel-reserva">
+      <h2>Reservar Habitación {{ hab.numero }} ({{ hab.tipo }} — S/ {{ hab.precioPorNoche | number:'1.2-2' }}/noche)</h2>
+
+      <div class="grid-form">
+        <div class="campo">
+          <label for="resEntrada">Fecha de entrada</label>
+          <input id="resEntrada" type="date" [(ngModel)]="fechaEntrada" />
+        </div>
+        <div class="campo">
+          <label for="resSalida">Fecha de salida</label>
+          <input id="resSalida" type="date" [(ngModel)]="fechaSalida" />
+        </div>
+        <div class="campo">
+          <label for="resPersonas">Personas</label>
+          <input id="resPersonas" type="number" min="1" max="4" [(ngModel)]="cantidadPersonas" />
+        </div>
+        <div class="campo">
+          <label for="resDni">DNI (8 dígitos)</label>
+          <input id="resDni" type="text" maxlength="8" [(ngModel)]="dni" />
+        </div>
+        <div class="campo">
+          <label for="resNombre">Nombre completo</label>
+          <input id="resNombre" type="text" [(ngModel)]="nombreCompleto" />
+        </div>
+        <div class="campo">
+          <label for="resTelefono">Celular (9 dígitos)</label>
+          <input id="resTelefono" type="text" maxlength="9" [(ngModel)]="telefono" />
+        </div>
+        <div class="campo">
+          <label for="resCorreo">Correo electrónico</label>
+          <input id="resCorreo" type="email" [(ngModel)]="correo" />
+        </div>
+      </div>
+
+      <div class="acciones">
+        <button class="btn-primario" [disabled]="enviandoReserva()" (click)="confirmarReserva()">
+          {{ enviandoReserva() ? 'Guardando...' : 'Confirmar reserva' }}
+        </button>
+        <button class="btn-secundario" (click)="cerrarFormularioReserva()">Cancelar</button>
+      </div>
+    </section>
   }
 
   @if (cargando()) {
@@ -49,8 +97,50 @@
 
           <h2>{{ hab.tipo }}</h2>
           <p class="precio">S/ {{ hab.precioPorNoche | number:'1.2-2' }} <span>/ noche</span></p>
+
+          <button
+            class="btn-reservar"
+            [disabled]="hab.estado !== 'Disponible'"
+            (click)="seleccionarHabitacion(hab)"
+          >
+            {{ hab.estado === 'Disponible' ? 'Reservar' : 'No disponible' }}
+          </button>
         </article>
       }
     </section>
   }
+
+  <section class="seccion-reservas">
+    <h2>Reservas registradas</h2>
+
+    @if (reservas().length === 0) {
+      <p class="estado-texto">Aún no hay reservas registradas.</p>
+    } @else {
+      <div class="lista-reservas">
+        @for (res of reservas(); track res.codigo ?? res.id) {
+          <article class="item-reserva">
+            <div>
+              <strong>{{ res.codigo }}</strong> — Hab. {{ res.habitacion?.numero ?? '-' }}
+              @if (res.huesped?.nombreCompleto) {
+                <span>({{ res.huesped?.nombreCompleto }})</span>
+              }
+              <div class="meta-reserva">
+                {{ res.fechaEntrada }} → {{ res.fechaSalida }} · Estado: <strong>{{ res.estado }}</strong>
+                @if (obtenerMonto(res) !== null) {
+                  · Total: <strong>S/ {{ obtenerMonto(res) | number:'1.2-2' }}</strong>
+                }
+              </div>
+            </div>
+
+            @if (res.estado === 'Activa' || res.estado === 'Confirmada') {
+              <div class="acciones">
+                <button class="btn-primario" (click)="finalizarReserva(res.codigo)">Finalizar</button>
+                <button class="btn-secundario" (click)="cancelarReserva(res.codigo)">Cancelar</button>
+              </div>
+            }
+          </article>
+        }
+      </div>
+    }
+  </section>
 </div>
