@@ -9,7 +9,7 @@ import { HuespedPayload, ReservaItem, ReservaPayload } from '../models/reserva.m
 })
 export class HotelService {
 
-  private readonly baseUrl = 'http://localhost:8080/api';
+  private readonly baseUrl = 'https://luzhotel.onrender.com/api';
 
   constructor(private http: HttpClient) {}
 
