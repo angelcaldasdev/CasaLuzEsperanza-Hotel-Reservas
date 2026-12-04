@@ -22,7 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = "http://localhost:4200")
+@CrossOrigin(origins = {
+    "http://localhost:4200",
+    "https://angelcaldasdev.github.io"
+})
+
 public class HotelController {
 
     private final ReservaService reservaService;
