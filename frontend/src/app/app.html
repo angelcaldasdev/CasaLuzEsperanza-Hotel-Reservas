@@ -1,212 +1,321 @@
-<div class="pagina">
+<div class="page-shell">
+  <!-- Barra superior de hospitalidad -->
   <header class="topbar">
-    <div class="topbar-inner">
-      <div class="marca">
-        <span class="marca-icono">LH</span>
-        <div>
-          <span class="marca-nombre">Luz Hotel</span>
-          <span class="marca-sub">Hospitalidad &amp; Reservas</span>
-        </div>
-      </div>
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" (click)="filtroTipo.set('Todas'); cargarHabitaciones()">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" class="logo-svg">
+            <rect x="2" y="2" width="44" height="44" rx="12" fill="rgba(212, 160, 56, 0.14)" stroke="#d4a038" stroke-width="1.5" />
+            <circle cx="24" cy="18" r="6.5" fill="#e5b855" />
+            <line x1="24" y1="6.5" x2="24" y2="9.5" stroke="#e5b855" stroke-width="1.6" stroke-linecap="round" />
+            <line x1="13" y1="11.5" x2="15.2" y2="13.7" stroke="#e5b855" stroke-width="1.6" stroke-linecap="round" />
+            <line x1="35" y1="11.5" x2="32.8" y2="13.7" stroke="#e5b855" stroke-width="1.6" stroke-linecap="round" />
+            <path d="M12 34c3.5-5.5 7.5-8 12-8s8.5 2.5 12 8" stroke="#f7f4ed" stroke-width="2.2" fill="none" stroke-linecap="round" />
+            <line x1="10" y1="38.5" x2="38" y2="38.5" stroke="#d4a038" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Casa Luz Esperanza</span>
+          <span class="brand-tagline">Hotel Boutique &amp; Hospitalidad</span>
+        </span>
+      </a>
 
-      <div class="resumen-pills">
-        <div class="pill">
-          <strong>{{ habitacionesDisponiblesCount() }}</strong> / {{ totalHabitaciones() }} disponibles
+      <div class="metrics-bar">
+        <div class="metric-pill metric-pill--gold">
+          <strong>{{ disponiblesCount() }} / {{ totalHabitaciones() }}</strong>
+          <span>disponibles</span>
         </div>
-        <div class="pill">
-          <strong>{{ reservasActivasCount() }}</strong> reservas activas
+        <div class="metric-pill">
+          <strong>{{ reservasActivasCount() }}</strong>
+          <span>reservas activas</span>
         </div>
       </div>
     </div>
   </header>
 
-  <main class="contenedor">
-    <section class="hero">
-      <span class="etiqueta-hero">Reserva directa · Tarifas en soles (PEN)</span>
-      <h1>Tu estadía ideal en Luz Hotel</h1>
-      <p>
-        Consulta disponibilidad real por fechas y número de huéspedes, registra tu reserva al instante
-        y administra tus estancias desde un solo lugar.
-      </p>
-    </section>
+  <!-- Hero editorial inspirado en hotelería boutique -->
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow">
+          <span class="eyebrow-dot"></span>
+          Reserva directa · Tarifas en soles (PEN)
+        </span>
+        <h1>Tu estadía ideal en <em>Casa Luz Esperanza</em></h1>
+        <p class="hero-subtitle">
+          Un refugio cálido y sofisticado donde cada detalle está pensado para tu descanso.
+          Consulta disponibilidad en tiempo real, elige tu habitación y confirma tu reserva al instante.
+        </p>
 
-    <section class="buscador-card">
-      <div class="buscador">
-        <div class="campo">
-          <label for="entrada">Fecha de entrada</label>
-          <input id="entrada" type="date" [(ngModel)]="fechaEntrada" />
-        </div>
-
-        <div class="campo">
-          <label for="salida">Fecha de salida</label>
-          <input id="salida" type="date" [(ngModel)]="fechaSalida" />
-        </div>
-
-        <div class="campo">
-          <label for="personas">Huéspedes</label>
-          <input id="personas" type="number" min="1" max="4" [(ngModel)]="cantidadPersonas" />
-        </div>
-
-        <div class="acciones">
-          <button class="btn-primario" (click)="buscarDisponibles()">Buscar disponibles</button>
-          @if (filtroActivo()) {
-            <button class="btn-secundario" (click)="cargarTodasLasHabitaciones()">Ver todas</button>
-          }
+        <div class="hero-highlights">
+          <div class="highlight-item">
+            <span class="highlight-title">Atención personalizada</span>
+            <span class="highlight-desc">Check-in ágil y confirmación inmediata</span>
+          </div>
+          <div class="highlight-item">
+            <span class="highlight-title">Tarifa transparente</span>
+            <span class="highlight-desc">Precios claros por noche en Soles (PEN)</span>
+          </div>
         </div>
       </div>
-    </section>
 
-    @if (exitoMensaje()) {
-      <div class="alerta-exito">{{ exitoMensaje() }}</div>
-    }
-
-    @if (errorMensaje()) {
-      <div class="alerta-error">{{ errorMensaje() }}</div>
-    }
-
-    @if (habitacionSeleccionada(); as hab) {
-      <section class="panel-reserva">
-        <div class="panel-reserva-header">
-          <div>
-            <span class="subtitulo-panel">Completa los datos de tu reserva</span>
-            <h2>Habitación {{ hab.numero }} · {{ hab.tipo }}</h2>
+      <aside class="hero-card" aria-label="Experiencia Casa Luz Esperanza">
+        <div class="hero-card-badge">Casa Luz Esperanza</div>
+        <div class="hero-card-visual">
+          <div class="arch-frame">
+            <span class="arch-label">Calidez &amp; Serenidad</span>
+            <h2>Habitaciones diseñadas para volver</h2>
+            <p>
+              Espacios luminosos, descanso silencioso y hospitalidad cercana desde el primer momento.
+            </p>
           </div>
-          <div class="resumen-tarifa">
-            <span>S/ {{ hab.precioPorNoche | number:'1.2-2' }} / noche</span>
-            @if (nochesEstimadas() > 0) {
-              <strong>{{ nochesEstimadas() }} {{ nochesEstimadas() === 1 ? 'noche' : 'noches' }} · Total est. S/ {{ montoEstimado() | number:'1.2-2' }}</strong>
+        </div>
+        <div class="hero-card-footer">
+          <div>
+            <span class="mini-label">Disponibilidad hoy</span>
+            <strong>{{ disponiblesCount() }} habitaciones listas</strong>
+          </div>
+          <a href="#habitaciones" class="btn-outline-light">Ver habitaciones</a>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Buscador de disponibilidad -->
+  <section class="search-section">
+    <div class="container">
+      <form class="search-card" (ngSubmit)="buscarDisponibles()">
+        <div class="search-field">
+          <label for="fechaEntrada">Fecha de entrada</label>
+          <input
+            id="fechaEntrada"
+            type="date"
+            [ngModel]="fechaEntrada()"
+            (ngModelChange)="fechaEntrada.set($event)"
+            name="fechaEntrada"
+            required
+          />
+        </div>
+
+        <div class="search-field">
+          <label for="fechaSalida">Fecha de salida</label>
+          <input
+            id="fechaSalida"
+            type="date"
+            [ngModel]="fechaSalida()"
+            (ngModelChange)="fechaSalida.set($event)"
+            name="fechaSalida"
+            required
+          />
+        </div>
+
+        <div class="search-field">
+          <label for="cantidadPersonas">Huéspedes</label>
+          <input
+            id="cantidadPersonas"
+            type="number"
+            min="1"
+            max="8"
+            [ngModel]="cantidadPersonas()"
+            (ngModelChange)="cantidadPersonas.set(+$event)"
+            name="cantidadPersonas"
+            required
+          />
+        </div>
+
+        <div class="search-actions">
+          <button type="submit" class="btn-primary" [disabled]="cargando()">
+            {{ cargando() ? 'Buscando...' : 'Buscar disponibles' }}
+          </button>
+          <button type="button" class="btn-secondary" (click)="cargarHabitaciones()" [disabled]="cargando()">
+            Ver todas
+          </button>
+        </div>
+      </form>
+
+      @if (mensajeExito()) {
+        <div class="alert alert--success" role="status">
+          <span>{{ mensajeExito() }}</span>
+          <button type="button" class="alert-close" (click)="mensajeExito.set(null)">✕</button>
+        </div>
+      }
+
+      @if (error()) {
+        <div class="alert alert--error" role="alert">
+          <span>{{ error() }}</span>
+          <button type="button" class="alert-close" (click)="error.set(null)">✕</button>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- Catálogo de habitaciones -->
+  <main class="rooms-section" id="habitaciones">
+    <div class="container">
+      <div class="section-header">
+        <div>
+          <span class="section-kicker">Colección de estancias</span>
+          <h2>Habitaciones</h2>
+        </div>
+
+        <div class="results-meta">
+          <div class="filter-tabs" role="group" aria-label="Filtrar por tipo de habitación">
+            @for (tipo of tiposDisponibles(); track tipo) {
+              <button
+                type="button"
+                class="filter-tab"
+                [class.is-active]="filtroTipo() === tipo"
+                (click)="filtroTipo.set(tipo)"
+              >
+                {{ tipo }}
+              </button>
             }
           </div>
+          <span class="results-count">{{ habitacionesFiltradas().length }} resultados</span>
         </div>
-
-        <div class="grid-form">
-          <div class="campo">
-            <label for="resEntrada">Fecha de entrada</label>
-            <input id="resEntrada" type="date" [(ngModel)]="fechaEntrada" />
-          </div>
-          <div class="campo">
-            <label for="resSalida">Fecha de salida</label>
-            <input id="resSalida" type="date" [(ngModel)]="fechaSalida" />
-          </div>
-          <div class="campo">
-            <label for="resPersonas">Personas</label>
-            <input id="resPersonas" type="number" min="1" max="4" [(ngModel)]="cantidadPersonas" />
-          </div>
-          <div class="campo">
-            <label for="resDni">DNI (8 dígitos)</label>
-            <input id="resDni" type="text" maxlength="8" placeholder="Ej. 71234567" [(ngModel)]="dni" />
-          </div>
-          <div class="campo">
-            <label for="resNombre">Nombre completo</label>
-            <input id="resNombre" type="text" placeholder="Ej. Ángel Caldas" [(ngModel)]="nombreCompleto" />
-          </div>
-          <div class="campo">
-            <label for="resTelefono">Celular (9 dígitos)</label>
-            <input id="resTelefono" type="text" maxlength="9" placeholder="Ej. 987654321" [(ngModel)]="telefono" />
-          </div>
-          <div class="campo">
-            <label for="resCorreo">Correo electrónico</label>
-            <input id="resCorreo" type="email" placeholder="correo@ejemplo.com" [(ngModel)]="correo" />
-          </div>
-        </div>
-
-        <div class="acciones">
-          <button class="btn-primario" [disabled]="enviandoReserva()" (click)="confirmarReserva()">
-            {{ enviandoReserva() ? 'Confirmando reserva...' : 'Confirmar reserva' }}
-          </button>
-          <button class="btn-secundario" (click)="cerrarFormularioReserva()">Cancelar</button>
-        </div>
-      </section>
-    }
-
-    <section class="seccion-habitaciones">
-      <div class="titulo-seccion">
-        <h2>Habitaciones</h2>
-        <span>{{ habitaciones().length }} {{ habitaciones().length === 1 ? 'resultado' : 'resultados' }}</span>
       </div>
 
       @if (cargando()) {
-        <p class="estado-texto">Cargando habitaciones...</p>
-      } @else if (habitaciones().length === 0) {
-        <p class="estado-texto">No hay habitaciones disponibles para los criterios seleccionados.</p>
+        <div class="rooms-grid">
+          @for (item of [1, 2, 3, 4]; track item) {
+            <div class="room-card room-card--skeleton" aria-hidden="true">
+              <div class="skeleton-line skeleton-line--sm"></div>
+              <div class="skeleton-line skeleton-line--lg"></div>
+              <div class="skeleton-line skeleton-line--md"></div>
+              <div class="skeleton-line skeleton-line--btn"></div>
+            </div>
+          }
+        </div>
+      } @else if (habitacionesFiltradas().length === 0) {
+        <div class="empty-state">
+          <h3>No se encontraron habitaciones con este filtro</h3>
+          <p>Intenta cambiar el tipo de habitación o consultar otras fechas de estadía.</p>
+          <button type="button" class="btn-primary" (click)="filtroTipo.set('Todas'); cargarHabitaciones()">
+            Mostrar todas las habitaciones
+          </button>
+        </div>
       } @else {
-        <div class="grid-habitaciones">
-          @for (hab of habitaciones(); track hab.id) {
-            <article class="tarjeta">
-              <div class="tarjeta-top">
-                <span class="numero">Habitación {{ hab.numero }}</span>
-                <span class="badge" [class.disponible]="hab.estado === 'Disponible'">
+        <div class="rooms-grid">
+          @for (hab of habitacionesFiltradas(); track hab.id) {
+            <article class="room-card" [class.is-reserved]="hab.estado !== 'Disponible'">
+              <div class="room-card-top">
+                <span class="room-number">Habitación {{ hab.numero }}</span>
+                <span
+                  class="status-badge"
+                  [class.is-available]="hab.estado === 'Disponible'"
+                  [class.is-occupied]="hab.estado !== 'Disponible'"
+                >
                   {{ hab.estado }}
                 </span>
               </div>
 
-              <h3 class="tipo-hab">{{ hab.tipo }}</h3>
-              <p class="capacidad-hab">{{ capacidadPorTipo(hab.tipo) }}</p>
+              <div class="room-card-body">
+                <h3 class="room-type">{{ hab.tipo }}</h3>
+                <p class="room-capacity">{{ obtenerCapacidadEstimada(hab.tipo) }}</p>
+                <p class="room-desc">{{ obtenerDescripcionTipo(hab.tipo) }}</p>
+              </div>
 
-              <div class="tarjeta-pie">
-                <p class="precio">
-                  S/ {{ hab.precioPorNoche | number:'1.2-2' }} <span>/ noche</span>
-                </p>
+              <div class="room-card-footer">
+                <div class="room-price">
+                  <span class="price-amount">S/ {{ hab.precioPorNoche | number: '1.2-2' }}</span>
+                  <span class="price-unit">/ noche</span>
+                </div>
 
-                <button
-                  class="btn-reservar"
-                  [disabled]="hab.estado !== 'Disponible'"
-                  (click)="seleccionarHabitacion(hab)"
-                >
-                  {{ hab.estado === 'Disponible' ? 'Reservar ahora' : 'No disponible' }}
-                </button>
+                @if (hab.estado === 'Disponible') {
+                  <button type="button" class="btn-reserve" (click)="seleccionarHabitacion(hab)">
+                    Reservar
+                  </button>
+                } @else {
+                  <button type="button" class="btn-reserve is-disabled" disabled>
+                    No disponible
+                  </button>
+                }
               </div>
             </article>
           }
         </div>
       }
-    </section>
-
-    <section class="seccion-reservas">
-      <div class="titulo-seccion">
-        <h2>Reservas registradas</h2>
-        <span>{{ reservas().length }} {{ reservas().length === 1 ? 'registro' : 'registros' }}</span>
-      </div>
-
-      @if (reservas().length === 0) {
-        <p class="estado-texto">Aún no hay reservas registradas.</p>
-      } @else {
-        <div class="lista-reservas">
-          @for (res of reservas(); track res.codigo ?? res.id) {
-            <article class="item-reserva">
-              <div>
-                <div class="reserva-cabecera">
-                  <strong class="codigo-res">{{ res.codigo }}</strong>
-                  <span class="estado-res" [class.activa]="res.estado === 'Activa' || res.estado === 'Confirmada'">
-                    {{ res.estado }}
-                  </span>
-                  <span>· Hab. {{ res.habitacion?.numero ?? '-' }}</span>
-                  @if (res.huesped?.nombreCompleto) {
-                    <span>· {{ res.huesped?.nombreCompleto }}</span>
-                  }
-                </div>
-                <div class="meta-reserva">
-                  {{ res.fechaEntrada }} → {{ res.fechaSalida }}
-                  @if (obtenerMonto(res) !== null) {
-                    · Total: <strong>S/ {{ obtenerMonto(res) | number:'1.2-2' }}</strong>
-                  }
-                </div>
-              </div>
-
-              @if (res.estado === 'Activa' || res.estado === 'Confirmada') {
-                <div class="acciones">
-                  <button class="btn-primario" (click)="finalizarReserva(res.codigo)">Finalizar</button>
-                  <button class="btn-peligro" (click)="cancelarReserva(res.codigo)">Cancelar</button>
-                </div>
-              }
-            </article>
-          }
-        </div>
-      }
-    </section>
+    </div>
   </main>
 
-  <footer class="pie-pagina">
-    <span>Luz Hotel · Sistema Full Stack (Angular + Spring Boot + MySQL)</span>
+  <!-- Pie de página -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>Casa Luz Esperanza</strong>
+        <span>Hospitalidad &amp; Reservas · Tarifas en Soles (PEN)</span>
+      </div>
+      <div class="footer-note">
+        <span>Experiencia de reserva directa · Casa Luz Esperanza</span>
+      </div>
+    </div>
   </footer>
+
+  <!-- Modal de reserva -->
+  @if (habitacionSeleccionada(); as hab) {
+    <div class="modal-backdrop" (click)="cerrarModalReserva()">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <span class="modal-kicker">Confirmar estadía</span>
+            <h3>Habitación {{ hab.numero }} · {{ hab.tipo }}</h3>
+          </div>
+          <button type="button" class="modal-close" (click)="cerrarModalReserva()" aria-label="Cerrar">
+            ✕
+          </button>
+        </div>
+
+        <div class="modal-summary">
+          <div>
+            <span>Entrada</span>
+            <strong>{{ fechaEntrada() }}</strong>
+          </div>
+          <div>
+            <span>Salida</span>
+            <strong>{{ fechaSalida() }}</strong>
+          </div>
+          <div>
+            <span>Tarifa</span>
+            <strong>S/ {{ hab.precioPorNoche | number: '1.2-2' }} / noche</strong>
+          </div>
+        </div>
+
+        <form class="modal-form" (ngSubmit)="confirmarReserva($event)">
+          <div class="form-row">
+            <div class="search-field">
+              <label for="huespedNombre">Nombre</label>
+              <input id="huespedNombre" type="text" [(ngModel)]="huespedNombre" name="huespedNombre" required />
+            </div>
+            <div class="search-field">
+              <label for="huespedApellido">Apellido</label>
+              <input id="huespedApellido" type="text" [(ngModel)]="huespedApellido" name="huespedApellido" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="search-field">
+              <label for="huespedDocumento">DNI / Documento</label>
+              <input id="huespedDocumento" type="text" [(ngModel)]="huespedDocumento" name="huespedDocumento" required />
+            </div>
+            <div class="search-field">
+              <label for="huespedTelefono">Teléfono</label>
+              <input id="huespedTelefono" type="tel" [(ngModel)]="huespedTelefono" name="huespedTelefono" required />
+            </div>
+          </div>
+
+          <div class="search-field">
+            <label for="huespedEmail">Correo electrónico</label>
+            <input id="huespedEmail" type="email" [(ngModel)]="huespedEmail" name="huespedEmail" required />
+          </div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" (click)="cerrarModalReserva()">Cancelar</button>
+            <button type="submit" class="btn-primary" [disabled]="reservando()">
+              {{ reservando() ? 'Confirmando...' : 'Confirmar reserva' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  }
 </div>

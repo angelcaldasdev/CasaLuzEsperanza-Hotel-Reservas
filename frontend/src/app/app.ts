@@ -1,9 +1,14 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { HotelService } from './services/hotel.service';
+import { Title } from '@angular/platform-browser';
 import { Habitacion } from './models/habitacion.model';
-import { ReservaItem } from './models/reserva.model';
+import {
+  HuespedPayload,
+  ReservaItem,
+  ReservaPayload
+} from './models/reserva.model';
+import { HotelService } from './services/hotel.service';
 
 @Component({
   selector: 'app-root',
@@ -13,68 +18,70 @@ import { ReservaItem } from './models/reserva.model';
   styleUrl: './app.css'
 })
 export class App implements OnInit {
-  private hotelService = inject(HotelService);
+  private readonly hotelService = inject(HotelService);
+  private readonly titleService = inject(Title);
 
-  habitaciones = signal<Habitacion[]>([]);
-  reservas = signal<ReservaItem[]>([]);
-  cargando = signal<boolean>(false);
-  enviandoReserva = signal<boolean>(false);
-  errorMensaje = signal<string>('');
-  exitoMensaje = signal<string>('');
-  filtroActivo = signal<boolean>(false);
-  habitacionSeleccionada = signal<Habitacion | null>(null);
+  readonly habitaciones = signal<Habitacion[]>([]);
+  readonly cargando = signal<boolean>(true);
+  readonly error = signal<string | null>(null);
+  readonly mensajeExito = signal<string | null>(null);
 
-  fechaEntrada = '';
-  fechaSalida = '';
-  cantidadPersonas = 1;
+  readonly fechaEntrada = signal<string>('2026-12-10');
+  readonly fechaSalida = signal<string>('2026-12-12');
+  readonly cantidadPersonas = signal<number>(2);
+  readonly filtroTipo = signal<string>('Todas');
 
-  nombreCompleto = '';
-  dni = '';
-  telefono = '';
-  correo = '';
+  readonly habitacionSeleccionada = signal<Habitacion | null>(null);
+  readonly reservando = signal<boolean>(false);
 
-  totalHabitaciones = computed(() => this.habitaciones().length);
-  habitacionesDisponiblesCount = computed(
+  huespedNombre = '';
+  huespedApellido = '';
+  huespedDocumento = '';
+  huespedEmail = '';
+  huespedTelefono = '';
+
+  readonly totalHabitaciones = computed(() => this.habitaciones().length);
+
+  readonly disponiblesCount = computed(
     () => this.habitaciones().filter((h) => h.estado === 'Disponible').length
   );
-  reservasActivasCount = computed(
-    () =>
-      this.reservas().filter((r) => r.estado === 'Activa' || r.estado === 'Confirmada').length
+
+  readonly reservasActivasCount = computed(
+    () => this.habitaciones().filter((h) => h.estado !== 'Disponible').length
   );
 
-  nochesEstimadas = computed(() => {
-    if (!this.fechaEntrada || !this.fechaSalida) return 0;
-    const inicio = new Date(`${this.fechaEntrada}T00:00:00`);
-    const fin = new Date(`${this.fechaSalida}T00:00:00`);
-    const diffDias = Math.round((fin.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24));
-    return diffDias > 0 ? diffDias : 0;
+  readonly tiposDisponibles = computed(() => {
+    const tipos = new Set(this.habitaciones().map((h) => h.tipo));
+    return ['Todas', ...Array.from(tipos)];
   });
 
-  montoEstimado = computed(() => {
-    const hab = this.habitacionSeleccionada();
-    const noches = this.nochesEstimadas();
-    if (!hab || noches <= 0) return 0;
-    return hab.precioPorNoche * noches;
+  readonly habitacionesFiltradas = computed(() => {
+    const tipo = this.filtroTipo();
+    if (tipo === 'Todas') {
+      return this.habitaciones();
+    }
+    return this.habitaciones().filter((h) => h.tipo === tipo);
   });
 
   ngOnInit(): void {
-    this.cargarTodasLasHabitaciones();
-    this.cargarReservas();
+    this.titleService.setTitle('Casa Luz Esperanza | Hotel & Reservas');
+    this.establecerFavicon();
+    this.cargarHabitaciones();
   }
 
-  capacidadPorTipo(tipo: string): string {
-    const normalizado = tipo.toLowerCase();
-    if (normalizado.includes('simple')) return 'Hasta 1 huésped';
-    if (normalizado.includes('doble')) return 'Hasta 2 huéspedes';
-    if (normalizado.includes('familiar')) return 'Hasta 4 huéspedes';
-    if (normalizado.includes('suite')) return 'Hasta 4 huéspedes';
-    return 'Estándar';
+  private establecerFavicon(): void {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#172336"/><circle cx="32" cy="24" r="9" fill="#d4a038"/><path d="M16 44c4-7 10-10 16-10s12 3 16 10" stroke="#f7f3eb" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>`;
+    const link: HTMLLinkElement =
+      document.querySelector("link[rel~='icon']") || document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    document.head.appendChild(link);
   }
 
-  cargarTodasLasHabitaciones(): void {
+  cargarHabitaciones(): void {
     this.cargando.set(true);
-    this.errorMensaje.set('');
-    this.filtroActivo.set(false);
+    this.error.set(null);
 
     this.hotelService.obtenerHabitaciones().subscribe({
       next: (data) => {
@@ -82,153 +89,131 @@ export class App implements OnInit {
         this.cargando.set(false);
       },
       error: () => {
-        this.errorMensaje.set('No se pudo conectar con el servidor de Luz Hotel (puerto 8080).');
+        this.error.set(
+          'No se pudieron cargar las habitaciones desde el servidor. Si el servicio estuvo inactivo, reintenta en unos segundos.'
+        );
         this.cargando.set(false);
       }
     });
   }
 
-  cargarReservas(): void {
-    this.hotelService.obtenerReservas().subscribe({
-      next: (data) => this.reservas.set(data),
-      error: () => {}
-    });
-  }
-
-  obtenerMonto(res: ReservaItem): number | null {
-    return res.montoTotal ?? res.total ?? res.precioTotal ?? null;
-  }
-
   buscarDisponibles(): void {
-    if (!this.fechaEntrada || !this.fechaSalida) {
-      this.errorMensaje.set('Selecciona la fecha de entrada y la fecha de salida.');
+    if (!this.fechaEntrada() || !this.fechaSalida()) {
+      this.error.set('Selecciona una fecha de entrada y una fecha de salida.');
+      return;
+    }
+
+    if (this.fechaSalida() <= this.fechaEntrada()) {
+      this.error.set('La fecha de salida debe ser posterior a la fecha de entrada.');
       return;
     }
 
     this.cargando.set(true);
-    this.errorMensaje.set('');
-    this.filtroActivo.set(true);
+    this.error.set(null);
+    this.mensajeExito.set(null);
 
     this.hotelService
-      .obtenerHabitacionesDisponibles(this.fechaEntrada, this.fechaSalida, this.cantidadPersonas)
+      .obtenerHabitacionesDisponibles(
+        this.fechaEntrada(),
+        this.fechaSalida(),
+        this.cantidadPersonas()
+      )
       .subscribe({
         next: (data) => {
           this.habitaciones.set(data);
           this.cargando.set(false);
         },
         error: () => {
-          this.errorMensaje.set('Revisa que las fechas sean válidas (salida posterior a entrada).');
+          this.error.set('No fue posible consultar la disponibilidad para esas fechas.');
           this.cargando.set(false);
         }
       });
   }
 
-  seleccionarHabitacion(hab: Habitacion): void {
-    this.errorMensaje.set('');
-    this.exitoMensaje.set('');
-    this.habitacionSeleccionada.set(hab);
+  seleccionarHabitacion(habitacion: Habitacion): void {
+    if (habitacion.estado !== 'Disponible') {
+      return;
+    }
+    this.habitacionSeleccionada.set(habitacion);
+    this.mensajeExito.set(null);
+    this.error.set(null);
   }
 
-  cerrarFormularioReserva(): void {
+  cerrarModalReserva(): void {
     this.habitacionSeleccionada.set(null);
   }
 
-  confirmarReserva(): void {
-    const hab = this.habitacionSeleccionada();
-    if (!hab) return;
-
-    if (!this.fechaEntrada || !this.fechaSalida || !this.dni.trim() || !this.nombreCompleto.trim()) {
-      this.errorMensaje.set('Completa fechas, DNI y nombre completo para realizar la reserva.');
+  confirmarReserva(event: Event): void {
+    event.preventDefault();
+    const habitacion = this.habitacionSeleccionada();
+    if (!habitacion) {
       return;
     }
 
-    this.enviandoReserva.set(true);
-    this.errorMensaje.set('');
-    this.exitoMensaje.set('');
+    const huesped: HuespedPayload = {
+      nombre: this.huespedNombre.trim(),
+      apellido: this.huespedApellido.trim(),
+      documento: this.huespedDocumento.trim(),
+      email: this.huespedEmail.trim(),
+      telefono: this.huespedTelefono.trim()
+    };
 
-    const dniLimpio = this.dni.trim();
+    const item: ReservaItem = {
+      habitacionId: habitacion.id,
+      fechaEntrada: this.fechaEntrada(),
+      fechaSalida: this.fechaSalida()
+    };
 
-    this.hotelService.buscarHuespedPorDni(dniLimpio).subscribe({
-      next: () => this.enviarCreacionReserva(hab.numero, dniLimpio),
-      error: (err) => {
-        if (err.status === 404) {
-          this.hotelService
-            .registrarHuesped({
-              nombreCompleto: this.nombreCompleto.trim(),
-              dni: dniLimpio,
-              telefono: this.telefono.trim(),
-              correo: this.correo.trim()
-            })
-            .subscribe({
-              next: () => this.enviarCreacionReserva(hab.numero, dniLimpio),
-              error: (e) => {
-                this.enviandoReserva.set(false);
-                this.errorMensaje.set(
-                  e?.error?.message || 'No se pudo registrar el huésped. Verifica DNI, teléfono y correo.'
-                );
-              }
-            });
-        } else {
-          this.enviandoReserva.set(false);
-          this.errorMensaje.set('Error al consultar los datos del huésped.');
-        }
+    const payload: ReservaPayload = {
+      huesped,
+      items: [item]
+    };
+
+    this.reservando.set(true);
+    this.error.set(null);
+
+    this.hotelService.crearReserva(payload).subscribe({
+      next: () => {
+        this.reservando.set(false);
+        this.habitacionSeleccionada.set(null);
+        this.limpiarFormularioHuesped();
+        this.mensajeExito.set(
+          `Reserva confirmada en Casa Luz Esperanza para la Habitación ${habitacion.numero}.`
+        );
+        this.cargarHabitaciones();
+      },
+      error: () => {
+        this.reservando.set(false);
+        this.error.set('No se pudo registrar la reserva. Verifica los datos del huésped.');
       }
     });
   }
 
-  private enviarCreacionReserva(numeroHabitacion: string, dni: string): void {
-    this.hotelService
-      .crearReserva({
-        dni,
-        numeroHabitacion,
-        fechaEntrada: this.fechaEntrada,
-        fechaSalida: this.fechaSalida,
-        cantidadPersonas: this.cantidadPersonas
-      })
-      .subscribe({
-        next: (res) => {
-          this.enviandoReserva.set(false);
-          this.habitacionSeleccionada.set(null);
-          const monto = this.obtenerMonto(res);
-          const detalleMonto = monto !== null ? ` — Total: S/ ${monto}` : '';
-          this.exitoMensaje.set(
-            `¡Reserva confirmada! Código: ${res.codigo ?? 'generado'}${detalleMonto}`
-          );
-          this.cargarTodasLasHabitaciones();
-          this.cargarReservas();
-        },
-        error: (e) => {
-          this.enviandoReserva.set(false);
-          this.errorMensaje.set(
-            e?.error?.message || 'No se pudo crear la reserva. Revisa disponibilidad o reglas de negocio.'
-          );
-        }
-      });
+  private limpiarFormularioHuesped(): void {
+    this.huespedNombre = '';
+    this.huespedApellido = '';
+    this.huespedDocumento = '';
+    this.huespedEmail = '';
+    this.huespedTelefono = '';
   }
 
-  finalizarReserva(codigo?: string): void {
-    if (!codigo) return;
-    this.errorMensaje.set('');
-    this.hotelService.finalizarReserva(codigo).subscribe({
-      next: () => {
-        this.exitoMensaje.set(`Reserva ${codigo} finalizada.`);
-        this.cargarTodasLasHabitaciones();
-        this.cargarReservas();
-      },
-      error: () => this.errorMensaje.set(`No se pudo finalizar la reserva ${codigo}.`)
-    });
+  obtenerDescripcionTipo(tipo: string): string {
+    const mapa: Record<string, string> = {
+      Simple: 'Ambiente sereno ideal para viajeros individuales o escapadas breves.',
+      Doble: 'Espacio luminoso con descanso superior para parejas o dos huéspedes.',
+      Familiar: 'Amplia distribución pensada para compartir en familia con total comodidad.',
+      Suite: 'Nuestra categoría más exclusiva con mayor amplitud y detalles de hospitalidad.'
+    };
+    return mapa[tipo] || 'Estancia diseñada para el descanso y la tranquilidad en Casa Luz Esperanza.';
   }
 
-  cancelarReserva(codigo?: string): void {
-    if (!codigo) return;
-    this.errorMensaje.set('');
-    this.hotelService.cancelarReserva(codigo).subscribe({
-      next: () => {
-        this.exitoMensaje.set(`Reserva ${codigo} cancelada.`);
-        this.cargarTodasLasHabitaciones();
-        this.cargarReservas();
-      },
-      error: () => this.errorMensaje.set(`No se pudo cancelar la reserva ${codigo}.`)
-    });
+  obtenerCapacidadEstimada(tipo: string): string {
+    const mapa: Record<string, string> = {
+      Simple: 'Hasta 1 huésped',
+      Doble: 'Hasta 2 huéspedes',
+      Familiar: 'Hasta 4 huéspedes',
+      Suite: 'Hasta 3 huéspedes'
+    };
+    return mapa[tipo] || 'Confort garantizado';
   }
 }
