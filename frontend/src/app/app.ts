@@ -1,38 +1,68 @@
-import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
+import { Observable, retry } from 'rxjs';
 import { Habitacion } from './models/habitacion.model';
-import {
-  HuespedPayload,
-  ReservaItem,
-  ReservaPayload
-} from './models/reserva.model';
+import { HuespedPayload, ReservaPayload } from './models/reserva.model';
 import { HotelService } from './services/hotel.service';
+
+/** Datos que se muestran en la ventana "Reserva confirmada". */
+interface ReservaConfirmada {
+  codigo: string | null;
+  numero: Habitacion['numero'];
+  tipo: string;
+  entrada: string;
+  salida: string;
+  noches: number;
+  total: number;
+}
+
+// Utilidades de fechas (formato yyyy-MM-dd en hora local, sin desfase de zona horaria)
+const aTexto = (f: Date) =>
+  `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+const sumarDias = (f: Date, dias: number) => {
+  const copia = new Date(f);
+  copia.setDate(copia.getDate() + dias);
+  return copia;
+};
+const aFecha = (texto: string) => (texto ? new Date(`${texto}T00:00:00`) : null);
+
+// Si Render está dormido, reintenta 3 veces cada 4 segundos antes de mostrar error
+const REINTENTOS = { count: 3, delay: 4000 };
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule],
-  templateUrl: './app.html',
-  styleUrl: './app.css'
+  imports: [DecimalPipe, FormsModule],
+  templateUrl: './app.html'
 })
-export class App implements OnInit {
+export class App implements OnInit, OnDestroy {
   private readonly hotelService = inject(HotelService);
   private readonly titleService = inject(Title);
+  private temporizador: ReturnType<typeof setTimeout> | null = null;
 
-  readonly habitaciones = signal<Habitacion[]>([]);
-  readonly cargando = signal<boolean>(true);
+  // Estado de la pantalla
+  readonly catalogo = signal<Habitacion[]>([]); // todas las habitaciones
+  readonly habitaciones = signal<Habitacion[]>([]); // lo que se muestra (catálogo o búsqueda)
+  readonly enBusqueda = signal(false);
+  readonly cargando = signal(true);
+  readonly despertando = signal(false); // true si el servidor tarda en responder
   readonly error = signal<string | null>(null);
-  readonly mensajeExito = signal<string | null>(null);
+  readonly headerSolido = signal(false);
+  readonly filtroTipo = signal('Todas');
 
-  readonly fechaEntrada = signal<string>('2026-12-10');
-  readonly fechaSalida = signal<string>('2026-12-12');
-  readonly cantidadPersonas = signal<number>(2);
-  readonly filtroTipo = signal<string>('Todas');
+  // Búsqueda
+  readonly hoy = aTexto(new Date());
+  readonly fechaEntrada = signal(this.hoy);
+  readonly fechaSalida = signal(aTexto(sumarDias(new Date(), 2)));
+  readonly cantidadPersonas = signal(2);
 
+  // Reserva
   readonly habitacionSeleccionada = signal<Habitacion | null>(null);
-  readonly reservando = signal<boolean>(false);
+  readonly reservando = signal(false);
+  readonly errorReserva = signal<string | null>(null);
+  readonly confirmada = signal<ReservaConfirmada | null>(null);
 
   huespedNombre = '';
   huespedApellido = '';
@@ -40,153 +70,211 @@ export class App implements OnInit {
   huespedEmail = '';
   huespedTelefono = '';
 
-  readonly totalHabitaciones = computed(() => this.habitaciones().length);
+  readonly iconosPersonas: Record<string, number[]> = {
+    Simple: [1],
+    Doble: [1, 2],
+    Familiar: [1, 2, 3, 4],
+    Suite: [1, 2, 3]
+  };
 
-  readonly disponiblesCount = computed(
-    () => this.habitaciones().filter((h) => h.estado === 'Disponible').length
-  );
-
-  readonly reservasActivasCount = computed(
-    () => this.habitaciones().filter((h) => h.estado !== 'Disponible').length
-  );
-
-  readonly tiposDisponibles = computed(() => {
-    const tipos = new Set(this.habitaciones().map((h) => h.tipo));
-    return ['Todas', ...Array.from(tipos)];
+  readonly noches = computed(() => {
+    const entrada = aFecha(this.fechaEntrada());
+    const salida = aFecha(this.fechaSalida());
+    return entrada && salida ? Math.max(0, Math.round((salida.getTime() - entrada.getTime()) / 86400000)) : 0;
   });
 
-  readonly habitacionesFiltradas = computed(() => {
+  readonly minSalida = computed(() => aTexto(sumarDias(aFecha(this.fechaEntrada()) ?? new Date(), 1)));
+  readonly libresAhora = computed(() => this.catalogo().filter((h) => h.estado === 'Disponible').length);
+  readonly tipos = computed(() => ['Todas', ...Array.from(new Set(this.habitaciones().map((h) => h.tipo)))]);
+
+  readonly visibles = computed(() => {
     const tipo = this.filtroTipo();
-    if (tipo === 'Todas') {
-      return this.habitaciones();
+    return tipo === 'Todas' ? this.habitaciones() : this.habitaciones().filter((h) => h.tipo === tipo);
+  });
+
+  readonly resumen = computed(() => {
+    const n = this.visibles().length;
+    if (!this.enBusqueda()) {
+      return `${n} ${n === 1 ? 'habitación' : 'habitaciones'} en total`;
     }
-    return this.habitaciones().filter((h) => h.tipo === tipo);
+    const p = this.cantidadPersonas();
+    return `${n} ${n === 1 ? 'habitación libre' : 'habitaciones libres'} para ${p} ${p === 1 ? 'huésped' : 'huéspedes'}, del ${this.fechaCorta(this.fechaEntrada())} al ${this.fechaCorta(this.fechaSalida())}`;
   });
 
   ngOnInit(): void {
-    this.titleService.setTitle('Casa Luz Esperanza | Hotel & Reservas');
+    this.titleService.setTitle('Casa Luz Esperanza | Hotel y reservas');
     this.establecerFavicon();
     this.cargarHabitaciones();
   }
 
-  private establecerFavicon(): void {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#172336"/><circle cx="32" cy="24" r="9" fill="#d4a038"/><path d="M16 44c4-7 10-10 16-10s12 3 16 10" stroke="#f7f3eb" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>`;
-    const link: HTMLLinkElement =
-      document.querySelector("link[rel~='icon']") || document.createElement('link');
-    link.rel = 'icon';
-    link.type = 'image/svg+xml';
-    link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
-    document.head.appendChild(link);
+  ngOnDestroy(): void {
+    this.limpiarTemporizador();
+  }
+
+  // La cabecera se vuelve sólida al bajar la página
+  @HostListener('window:scroll')
+  alHacerScroll(): void {
+    this.headerSolido.set(window.scrollY > 24);
+  }
+
+  @HostListener('document:keydown.escape')
+  alPresionarEscape(): void {
+    this.habitacionSeleccionada.set(null);
+    this.confirmada.set(null);
   }
 
   cargarHabitaciones(): void {
-    this.cargando.set(true);
-    this.error.set(null);
+    this.consultar(
+      this.hotelService.obtenerHabitaciones(),
+      false,
+      'No pudimos cargar las habitaciones. Revisa tu conexión e inténtalo de nuevo.'
+    );
+  }
 
-    this.hotelService.obtenerHabitaciones().subscribe({
-      next: (data) => {
-        this.habitaciones.set(data);
-        this.cargando.set(false);
+  buscarDisponibles(): void {
+    if (this.noches() < 1) {
+      this.error.set('Elige una fecha de salida posterior a la de llegada.');
+      return;
+    }
+    document.getElementById('habitaciones')?.scrollIntoView({ behavior: 'smooth' });
+    this.consultar(
+      this.hotelService.obtenerHabitacionesDisponibles(this.fechaEntrada(), this.fechaSalida(), this.cantidadPersonas()),
+      true,
+      'No pudimos consultar la disponibilidad. Inténtalo de nuevo.'
+    );
+  }
+
+  /** Pide las habitaciones y, si el servidor está dormido, avisa y reintenta solo. */
+  private consultar(origen: Observable<Habitacion[]>, esBusqueda: boolean, mensajeError: string): void {
+    this.cargando.set(true);
+    this.despertando.set(false);
+    this.error.set(null);
+    this.limpiarTemporizador();
+    this.temporizador = setTimeout(() => this.despertando.set(true), 3500);
+
+    origen.pipe(retry(REINTENTOS)).subscribe({
+      next: (datos) => {
+        if (!esBusqueda) {
+          this.catalogo.set(datos);
+        }
+        this.habitaciones.set(datos);
+        this.enBusqueda.set(esBusqueda);
+        this.filtroTipo.set('Todas');
+        this.terminarCarga();
       },
       error: () => {
-        this.error.set(
-          'No se pudieron cargar las habitaciones desde el servidor. Si el servicio estuvo inactivo, reintenta en unos segundos.'
-        );
-        this.cargando.set(false);
+        this.error.set(mensajeError);
+        this.terminarCarga();
       }
     });
   }
 
-  buscarDisponibles(): void {
-    if (!this.fechaEntrada() || !this.fechaSalida()) {
-      this.error.set('Selecciona una fecha de entrada y una fecha de salida.');
-      return;
+  private terminarCarga(): void {
+    this.cargando.set(false);
+    this.despertando.set(false);
+    this.limpiarTemporizador();
+  }
+
+  private limpiarTemporizador(): void {
+    if (this.temporizador) {
+      clearTimeout(this.temporizador);
+      this.temporizador = null;
     }
+  }
 
-    if (this.fechaSalida() <= this.fechaEntrada()) {
-      this.error.set('La fecha de salida debe ser posterior a la fecha de entrada.');
-      return;
+  cambiarEntrada(valor: string): void {
+    this.fechaEntrada.set(valor);
+    if (this.fechaSalida() <= valor) {
+      this.fechaSalida.set(aTexto(sumarDias(aFecha(valor) ?? new Date(), 1)));
     }
+  }
 
-    this.cargando.set(true);
-    this.error.set(null);
-    this.mensajeExito.set(null);
-
-    this.hotelService
-      .obtenerHabitacionesDisponibles(
-        this.fechaEntrada(),
-        this.fechaSalida(),
-        this.cantidadPersonas()
-      )
-      .subscribe({
-        next: (data) => {
-          this.habitaciones.set(data);
-          this.cargando.set(false);
-        },
-        error: () => {
-          this.error.set('No fue posible consultar la disponibilidad para esas fechas.');
-          this.cargando.set(false);
-        }
-      });
+  cambiarPersonas(cambio: number): void {
+    this.cantidadPersonas.update((n) => Math.min(8, Math.max(1, n + cambio)));
   }
 
   seleccionarHabitacion(habitacion: Habitacion): void {
     if (habitacion.estado !== 'Disponible') {
       return;
     }
+    this.errorReserva.set(null);
     this.habitacionSeleccionada.set(habitacion);
-    this.mensajeExito.set(null);
-    this.error.set(null);
   }
 
-  cerrarModalReserva(): void {
+  cerrarModal(): void {
     this.habitacionSeleccionada.set(null);
   }
 
-  confirmarReserva(event: Event): void {
-    event.preventDefault();
+  confirmarReserva(): void {
     const habitacion = this.habitacionSeleccionada();
-    if (!habitacion) {
+    if (!habitacion || this.reservando()) {
       return;
     }
 
+    const dni = this.huespedDocumento.trim();
     const huesped: HuespedPayload = {
-      nombre: this.huespedNombre.trim(),
-      apellido: this.huespedApellido.trim(),
-      documento: this.huespedDocumento.trim(),
-      email: this.huespedEmail.trim(),
-      telefono: this.huespedTelefono.trim()
+      nombreCompleto: `${this.huespedNombre} ${this.huespedApellido}`.trim().replace(/\s+/g, ' '),
+      dni,
+      telefono: this.huespedTelefono.trim(),
+      correo: this.huespedEmail.trim()
     };
-
-    const item: ReservaItem = {
-      habitacionId: habitacion.id,
-      fechaEntrada: this.fechaEntrada(),
-      fechaSalida: this.fechaSalida()
-    };
-
     const payload: ReservaPayload = {
-      huesped,
-      items: [item]
+      dni,
+      numeroHabitacion: habitacion.numero,
+      fechaEntrada: this.fechaEntrada(),
+      fechaSalida: this.fechaSalida(),
+      cantidadPersonas: this.cantidadPersonas()
     };
 
     this.reservando.set(true);
-    this.error.set(null);
+    this.errorReserva.set(null);
 
-    this.hotelService.crearReserva(payload).subscribe({
-      next: () => {
-        this.reservando.set(false);
-        this.habitacionSeleccionada.set(null);
-        this.limpiarFormularioHuesped();
-        this.mensajeExito.set(
-          `Reserva confirmada en Casa Luz Esperanza para la Habitación ${habitacion.numero}.`
-        );
-        this.cargarHabitaciones();
-      },
-      error: () => {
-        this.reservando.set(false);
-        this.error.set('No se pudo registrar la reserva. Verifica los datos del huésped.');
-      }
-    });
+    const reservar = (): void => {
+      this.hotelService.crearReserva(payload).subscribe({
+        next: (respuesta) => {
+          const dato: unknown = respuesta;
+          const codigo =
+            dato && typeof dato === 'object' && 'codigo' in dato ? String((dato as { codigo: unknown }).codigo) : null;
+          this.confirmada.set({
+            codigo,
+            numero: habitacion.numero,
+            tipo: habitacion.tipo,
+            entrada: this.fechaEntrada(),
+            salida: this.fechaSalida(),
+            noches: this.noches(),
+            total: Number(habitacion.precioPorNoche) * this.noches()
+          });
+          this.reservando.set(false);
+          this.habitacionSeleccionada.set(null);
+          this.limpiarFormularioHuesped();
+          // Refresca la lista para que la habitación reservada ya no aparezca libre
+          if (this.enBusqueda()) {
+            this.buscarDisponibles();
+          } else {
+            this.cargarHabitaciones();
+          }
+        },
+        error: (err) => {
+          this.reservando.set(false);
+          this.errorReserva.set(
+            err?.error?.message ||
+              (err?.status === 0
+                ? 'No pudimos conectar con el servidor. Inténtalo de nuevo en unos segundos.'
+                : 'No se pudo registrar la reserva. Revisa tus datos y las fechas.')
+          );
+        }
+      });
+    };
+
+    // Primero se registra al huésped (si el servicio lo ofrece) y luego se crea la reserva
+    const servicio = this.hotelService as unknown as {
+      registrarHuesped?: (datos: HuespedPayload) => Observable<unknown>;
+    };
+    if (typeof servicio.registrarHuesped === 'function') {
+      servicio.registrarHuesped(huesped).subscribe({ next: () => reservar(), error: () => reservar() });
+    } else {
+      reservar();
+    }
   }
 
   private limpiarFormularioHuesped(): void {
@@ -197,23 +285,31 @@ export class App implements OnInit {
     this.huespedTelefono = '';
   }
 
-  obtenerDescripcionTipo(tipo: string): string {
-    const mapa: Record<string, string> = {
-      Simple: 'Ambiente sereno ideal para viajeros individuales o escapadas breves.',
-      Doble: 'Espacio luminoso con descanso superior para parejas o dos huéspedes.',
-      Familiar: 'Amplia distribución pensada para compartir en familia con total comodidad.',
-      Suite: 'Nuestra categoría más exclusiva con mayor amplitud y detalles de hospitalidad.'
-    };
-    return mapa[tipo] || 'Estancia diseñada para el descanso y la tranquilidad en Casa Luz Esperanza.';
+  fechaCorta(texto: string): string {
+    return aFecha(texto)?.toLocaleDateString('es-PE', { day: 'numeric', month: 'short' }) ?? '';
   }
 
-  obtenerCapacidadEstimada(tipo: string): string {
+  descripcion(tipo: string): string {
     const mapa: Record<string, string> = {
-      Simple: 'Hasta 1 huésped',
-      Doble: 'Hasta 2 huéspedes',
-      Familiar: 'Hasta 4 huéspedes',
-      Suite: 'Hasta 3 huéspedes'
+      Simple: 'Un rincón sereno para viajar solo o hacer una escapada corta.',
+      Doble: 'Luminosa y cómoda, pensada para descansar en pareja o con un acompañante.',
+      Familiar: 'Amplia, para compartir en familia sin apretujarse.',
+      Suite: 'Nuestra habitación más espaciosa, con los mejores detalles de la casa.'
     };
-    return mapa[tipo] || 'Confort garantizado';
+    return mapa[tipo] || 'Una estancia pensada para descansar con calma.';
+  }
+
+  capacidad(tipo: string): string {
+    const personas = this.iconosPersonas[tipo]?.length;
+    return personas ? `Hasta ${personas} ${personas === 1 ? 'huésped' : 'huéspedes'}` : 'Confort garantizado';
+  }
+
+  private establecerFavicon(): void {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#2a1b14"/><circle cx="32" cy="26" r="9" fill="#e2993a"/><path d="M16 46c4-7 10-10 16-10s12 3 16 10" stroke="#fbebd0" stroke-width="3.5" fill="none" stroke-linecap="round"/></svg>`;
+    const enlace: HTMLLinkElement = document.querySelector("link[rel~='icon']") || document.createElement('link');
+    enlace.rel = 'icon';
+    enlace.type = 'image/svg+xml';
+    enlace.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    document.head.appendChild(enlace);
   }
 }
