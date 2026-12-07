@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { Observable, retry } from 'rxjs';
@@ -35,7 +35,10 @@ const REINTENTOS = { count: 3, delay: 4000 };
   selector: 'app-root',
   standalone: true,
   imports: [DecimalPipe, FormsModule],
-  templateUrl: './app.html'
+  templateUrl: './app.html',
+  styleUrl: './app.css',
+  // Sin encapsulación: así :root, * y body de app.css sí se aplican a toda la página
+  encapsulation: ViewEncapsulation.None
 })
 export class App implements OnInit, OnDestroy {
   private readonly hotelService = inject(HotelService);
