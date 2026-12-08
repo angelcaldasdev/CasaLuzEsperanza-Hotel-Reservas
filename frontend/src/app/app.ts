@@ -51,6 +51,8 @@ export class App implements OnInit, OnDestroy {
   readonly enBusqueda = signal(false);
   readonly cargando = signal(true);
   readonly despertando = signal(false); // true si el servidor tarda en responder
+  readonly servidorListo = signal(false); // true cuando el servidor ya respondió
+  readonly desdeCache = signal(false); // true si se muestran habitaciones guardadas en el navegador
   readonly error = signal<string | null>(null);
   readonly headerSolido = signal(false);
   readonly filtroTipo = signal('Todas');
@@ -107,6 +109,7 @@ export class App implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.titleService.setTitle('Casa Luz Esperanza | Hotel y reservas');
     this.establecerFavicon();
+    this.restaurarCache();
     this.cargarHabitaciones();
   }
 
@@ -159,7 +162,10 @@ export class App implements OnInit, OnDestroy {
       next: (datos) => {
         if (!esBusqueda) {
           this.catalogo.set(datos);
+          this.guardarCache(datos);
         }
+        this.servidorListo.set(true);
+        this.desdeCache.set(false);
         this.habitaciones.set(datos);
         this.enBusqueda.set(esBusqueda);
         this.filtroTipo.set('Todas');
@@ -170,6 +176,29 @@ export class App implements OnInit, OnDestroy {
         this.terminarCarga();
       }
     });
+  }
+
+  /** Muestra al instante las últimas habitaciones guardadas mientras el servidor despierta. */
+  private restaurarCache(): void {
+    try {
+      const guardado = localStorage.getItem('luz_catalogo');
+      const datos = guardado ? (JSON.parse(guardado) as Habitacion[]) : [];
+      if (Array.isArray(datos) && datos.length > 0) {
+        this.catalogo.set(datos);
+        this.habitaciones.set(datos);
+        this.desdeCache.set(true);
+      }
+    } catch {
+      // Sin almacenamiento disponible: se muestra la carga normal
+    }
+  }
+
+  private guardarCache(datos: Habitacion[]): void {
+    try {
+      localStorage.setItem('luz_catalogo', JSON.stringify(datos));
+    } catch {
+      // Sin almacenamiento disponible: no pasa nada
+    }
   }
 
   private terminarCarga(): void {

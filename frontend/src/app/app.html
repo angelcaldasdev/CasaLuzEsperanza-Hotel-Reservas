@@ -22,7 +22,9 @@
       <p>Elige tus fechas, mira qué habitaciones están libres y reserva en pocos pasos. Los precios son por noche y en soles.</p>
       <ul class="ventajas">
         <li>Confirmación al instante</li>
-        <li>{{ libresAhora() }} habitaciones libres ahora</li>
+        @if (catalogo().length > 0) {
+          <li>{{ libresAhora() }} habitaciones libres ahora</li>
+        }
         <li>Reservas con tu DNI y celular</li>
       </ul>
     </div>
@@ -88,7 +90,7 @@
   <div class="cabecera-sec">
     <div>
       <h2>Nuestras habitaciones</h2>
-      <p>{{ cargando() ? 'Buscando habitaciones…' : resumen() }}</p>
+      <p>{{ cargando() && !desdeCache() ? 'Buscando habitaciones…' : resumen() }}</p>
     </div>
     <div class="filtros" role="group" aria-label="Filtrar por tipo de habitación">
       @for (tipo of tipos(); track tipo) {
@@ -102,11 +104,14 @@
       <div>
         <b>Estamos encendiendo el sistema de reservas</b>
         <p>La primera visita después de un rato sin uso puede tardar hasta un minuto. No hace falta recargar la página.</p>
+        @if (desdeCache()) {
+          <p>Mientras tanto ves la última información guardada. Podrás reservar en cuanto se actualice.</p>
+        }
       </div>
     </div>
   }
 
-  @if (cargando()) {
+  @if (cargando() && !desdeCache()) {
     <div class="rejilla" aria-hidden="true">
       @for (n of [1, 2, 3, 4]; track n) {
         <div class="tarjeta esqueleto"></div>
@@ -141,7 +146,7 @@
                 <small>S/ {{ h.precioPorNoche * noches() | number: '1.2-2' }} por {{ noches() }} {{ noches() === 1 ? 'noche' : 'noches' }}</small>
               }
             </div>
-            <button type="button" class="btn btn-sol" [disabled]="h.estado !== 'Disponible'" (click)="seleccionarHabitacion(h)">
+            <button type="button" class="btn btn-sol" [disabled]="h.estado !== 'Disponible' || !servidorListo()" (click)="seleccionarHabitacion(h)">
               {{ h.estado === 'Disponible' ? 'Reservar' : 'No disponible' }}
             </button>
           </div>
