@@ -10,6 +10,12 @@
     </a>
     <nav>
       <a href="#habitaciones">Habitaciones</a>
+      @if (auth.usuario()) {
+        <span class="saludo">Hola, {{ primerNombre() }}</span>
+        <button class="btn btn-claro" type="button" (click)="cerrarSesion()">Salir</button>
+      } @else {
+        <button class="btn btn-claro" type="button" (click)="abrirAuth('entrar')">Iniciar sesión</button>
+      }
       <a class="btn btn-sol" href="#buscar">Reservar</a>
     </nav>
   </div>
@@ -237,6 +243,50 @@
         {{ c.noches }} {{ c.noches === 1 ? 'noche' : 'noches' }} por S/ {{ c.total | number: '1.2-2' }}.
       </p>
       <button class="btn btn-sol" type="button" (click)="confirmada.set(null)">Listo</button>
+    </div>
+  </div>
+}
+
+@if (modoAuth(); as modo) {
+  <div class="fondo" (click)="cerrarAuth()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-auth" (click)="$event.stopPropagation()">
+      <button class="cerrar" type="button" (click)="cerrarAuth()" aria-label="Cerrar">✕</button>
+      <h3 id="titulo-auth">{{ modo === 'entrar' ? 'Bienvenido de nuevo' : 'Crea tu cuenta' }}</h3>
+
+      <div class="pestanas" role="tablist">
+        <button type="button" role="tab" [class.activo]="modo === 'entrar'" (click)="abrirAuth('entrar')">Iniciar sesión</button>
+        <button type="button" role="tab" [class.activo]="modo === 'registro'" (click)="abrirAuth('registro')">Crear cuenta</button>
+      </div>
+
+      <form class="form" #fa="ngForm" (ngSubmit)="enviarAuth()">
+        @if (modo === 'registro') {
+          <label class="campo">
+            Nombre completo
+            <input name="an" [(ngModel)]="authNombre" #an="ngModel" required minlength="3" autocomplete="name" />
+            @if (an.invalid && an.touched) {<small class="err">Escribe tu nombre completo.</small>}
+          </label>
+        }
+        <label class="campo">
+          Correo electrónico
+          <input name="ac" type="email" [(ngModel)]="authCorreo" #ac="ngModel" required email autocomplete="email" />
+          @if (ac.invalid && ac.touched) {<small class="err">Escribe un correo válido.</small>}
+        </label>
+        <label class="campo">
+          Contraseña
+          <input name="ak" type="password" [(ngModel)]="authClave" #ak="ngModel" required [minlength]="modo === 'registro' ? 8 : 1" maxlength="72" [attr.autocomplete]="modo === 'registro' ? 'new-password' : 'current-password'" />
+          @if (ak.invalid && ak.touched) {<small class="err">{{ modo === 'registro' ? 'Mínimo 8 caracteres.' : 'Escribe tu contraseña.' }}</small>}
+        </label>
+
+        @if (errorAuth()) {
+          <p class="aviso" role="alert">{{ errorAuth() }}</p>
+        }
+
+        <div class="acciones">
+          <button class="btn btn-sol" type="submit" [disabled]="fa.invalid || enviandoAuth()">
+            {{ enviandoAuth() ? 'Un momento…' : (modo === 'entrar' ? 'Entrar' : 'Crear cuenta') }}
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 }

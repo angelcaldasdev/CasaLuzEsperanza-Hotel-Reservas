@@ -5,6 +5,7 @@ import { Title } from '@angular/platform-browser';
 import { Observable, retry } from 'rxjs';
 import { Habitacion } from './models/habitacion.model';
 import { HuespedPayload, ReservaPayload } from './models/reserva.model';
+import { AuthService } from './services/auth.service';
 import { HotelService } from './services/hotel.service';
 
 /** Datos que se muestran en la ventana "Reserva confirmada". */
@@ -43,6 +44,7 @@ const REINTENTOS = { count: 3, delay: 4000 };
 export class App implements OnInit, OnDestroy {
   private readonly hotelService = inject(HotelService);
   private readonly titleService = inject(Title);
+  readonly auth = inject(AuthService);
   private temporizador: ReturnType<typeof setTimeout> | null = null;
 
   // Estado de la pantalla
@@ -68,6 +70,15 @@ export class App implements OnInit, OnDestroy {
   readonly reservando = signal(false);
   readonly errorReserva = signal<string | null>(null);
   readonly confirmada = signal<ReservaConfirmada | null>(null);
+
+  // Inicio de sesión
+  readonly modoAuth = signal<'entrar' | 'registro' | null>(null);
+  readonly errorAuth = signal<string | null>(null);
+  readonly enviandoAuth = signal(false);
+  authNombre = '';
+  authCorreo = '';
+  authClave = '';
+  readonly primerNombre = computed(() => (this.auth.usuario()?.nombreCompleto ?? '').split(' ')[0]);
 
   huespedNombre = '';
   huespedApellido = '';
@@ -127,6 +138,7 @@ export class App implements OnInit, OnDestroy {
   alPresionarEscape(): void {
     this.habitacionSeleccionada.set(null);
     this.confirmada.set(null);
+    this.cerrarAuth();
   }
 
   cargarHabitaciones(): void {
@@ -230,6 +242,14 @@ export class App implements OnInit, OnDestroy {
       return;
     }
     this.errorReserva.set(null);
+    // Si hay sesión iniciada, el formulario se llena con los datos de la cuenta
+    const usuario = this.auth.usuario();
+    if (usuario && !this.huespedNombre && !this.huespedEmail) {
+      const [nombre, ...resto] = usuario.nombreCompleto.split(' ');
+      this.huespedNombre = nombre;
+      this.huespedApellido = resto.join(' ');
+      this.huespedEmail = usuario.correo;
+    }
     this.habitacionSeleccionada.set(habitacion);
   }
 
@@ -315,6 +335,53 @@ export class App implements OnInit, OnDestroy {
     this.huespedDocumento = '';
     this.huespedEmail = '';
     this.huespedTelefono = '';
+  }
+
+  abrirAuth(modo: 'entrar' | 'registro'): void {
+    this.errorAuth.set(null);
+    this.modoAuth.set(modo);
+  }
+
+  cerrarAuth(): void {
+    this.modoAuth.set(null);
+    this.authClave = '';
+  }
+
+  enviarAuth(): void {
+    const modo = this.modoAuth();
+    if (!modo || this.enviandoAuth()) {
+      return;
+    }
+    this.enviandoAuth.set(true);
+    this.errorAuth.set(null);
+
+    const correo = this.authCorreo.trim();
+    const peticion =
+      modo === 'registro'
+        ? this.auth.registrar({ nombreCompleto: this.authNombre.trim(), correo, clave: this.authClave })
+        : this.auth.iniciarSesion({ correo, clave: this.authClave });
+
+    peticion.subscribe({
+      next: () => {
+        this.enviandoAuth.set(false);
+        this.authNombre = '';
+        this.authCorreo = '';
+        this.cerrarAuth();
+      },
+      error: (err) => {
+        this.enviandoAuth.set(false);
+        this.errorAuth.set(
+          err?.error?.message ||
+            (err?.status === 0
+              ? 'No pudimos conectar con el servidor. Si estaba dormido, espera unos segundos e inténtalo de nuevo.'
+              : 'No se pudo completar la operación. Inténtalo de nuevo.')
+        );
+      }
+    });
+  }
+
+  cerrarSesion(): void {
+    this.auth.cerrarSesion();
   }
 
   fechaCorta(texto: string): string {
